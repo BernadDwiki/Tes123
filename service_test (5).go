@@ -557,4 +557,3 @@ func TestCoverageServiceImpl_GetCoverages(t *testing.T) {
 		})
 	}
 }
-
