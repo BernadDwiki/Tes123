@@ -1,0 +1,301 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+
+	"gitlab.ocbcnisp.com/ocbc/h-lending/squad-digital-lending/ultrons/losbase.git/baselib/dto"
+	"gitlab.ocbcnisp.com/ocbc/h-lending/squad-digital-lending/ultrons/losbase.git/bootstrap"
+	creditCardMocks "gitlab.ocbcnisp.com/ocbc/h-lending/squad-digital-lending/ultrons/losbase.git/src/creditcard/mocks"
+	"gitlab.ocbcnisp.com/ocbc/h-lending/squad-digital-lending/ultrons/losbase.git/src/creditcard/model"
+	"gitlab.ocbcnisp.com/ocbc/h-lending/squad-digital-lending/ultrons/losbase.git/src/creditcard/viewmodel"
+)
+
+func TestValidateCreditCardCycle(t *testing.T) {
+	svc := &CreditCardCycleServiceImpl{}
+
+	tests := []struct {
+		name         string
+		request      *model.CreditCardCycleModel
+		expectedMsgs int
+	}{
+		{
+			name:         "product code empty",
+			request:      &model.CreditCardCycleModel{CcCycle: "01"},
+			expectedMsgs: 1,
+		},
+		{
+			name:         "cycle empty",
+			request:      &model.CreditCardCycleModel{CcProductCode: "CARD"},
+			expectedMsgs: 1,
+		},
+		{
+			name:         "valid",
+			request:      &model.CreditCardCycleModel{CcProductCode: "CARD", CcCycle: "01"},
+			expectedMsgs: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := svc.ValidateCreditCardCycle(
+				context.Background(),
+				dto.HeaderRequest{},
+				tt.request,
+			)
+
+			assert.NoError(t, err)
+			assert.NotNil(t, result)
+			assert.Len(t, result.GetResponseMessages(), tt.expectedMsgs)
+		})
+	}
+}
+
+func TestDeleteCycle(t *testing.T) {
+	tests := []struct {
+		name      string
+		productCd string
+		setupMock func(m *creditCardMocks.CreditCardCycleRepository)
+		wantErr   bool
+	}{
+		{
+			name:      "success",
+			productCd: "CARD",
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("DeleteCreditCardCycle", mock.Anything, "CARD").Return(nil)
+			},
+			wantErr: false,
+		},
+		{
+			name:      "repository error",
+			productCd: "CARD",
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("DeleteCreditCardCycle", mock.Anything, "CARD").
+					Return(errors.New("delete error"))
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			repoMock := creditCardMocks.NewCreditCardCycleRepository(t)
+			tt.setupMock(repoMock)
+
+			svc := &CreditCardCycleServiceImpl{repository: repoMock}
+
+			result, err := svc.DeleteCycle(context.Background(), tt.productCd)
+
+			if tt.wantErr {
+				assert.Error(t, err)
+				assert.Nil(t, result)
+				return
+			}
+			assert.NoError(t, err)
+			assert.NotNil(t, result)
+		})
+	}
+}
+
+func TestGetCycle(t *testing.T) {
+	tests := []struct {
+		name      string
+		productCd string
+		setupMock func(m *creditCardMocks.CreditCardCycleRepository)
+		wantErr   bool
+	}{
+		{
+			name:      "success",
+			productCd: "CARD",
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("GetCreditCardCycleDetail", mock.Anything, "CARD").
+					Return(&model.ProductCCCycle{CcProductCode: "CARD", CcCycle: "01"}, nil)
+			},
+			wantErr: false,
+		},
+		{
+			name:      "repository error",
+			productCd: "TEST",
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("GetCreditCardCycleDetail", mock.Anything, "TEST").
+					Return(nil, errors.New("db error"))
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			repoMock := creditCardMocks.NewCreditCardCycleRepository(t)
+			tt.setupMock(repoMock)
+
+			svc := &CreditCardCycleServiceImpl{
+				repository: repoMock,
+				cfg:        &bootstrap.Container{},
+			}
+
+			result, err := svc.GetCycle(context.Background(), tt.productCd)
+
+			if tt.wantErr {
+				assert.Error(t, err)
+				assert.Nil(t, result)
+				return
+			}
+			assert.NoError(t, err)
+			assert.NotNil(t, result)
+		})
+	}
+}
+
+func TestGetCycles(t *testing.T) {
+	tests := []struct {
+		name      string
+		page      int
+		limit     int
+		setupMock func(m *creditCardMocks.CreditCardCycleRepository)
+		wantErr   bool
+	}{
+		{
+			name:  "success",
+			page:  1,
+			limit: 10,
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				data := []model.ProductCCCycle{
+					{CcProductCode: "CARD", CcCycle: "01"},
+				}
+				m.On("GetCreditCardCycleList", mock.Anything, 1, 10).
+					Return(&data, &dto.PageInfo{}, nil)
+			},
+			wantErr: false,
+		},
+		{
+			name:  "repository error",
+			page:  1,
+			limit: 10,
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("GetCreditCardCycleList", mock.Anything, 1, 10).
+					Return(nil, nil, errors.New("db error"))
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			repoMock := creditCardMocks.NewCreditCardCycleRepository(t)
+			tt.setupMock(repoMock)
+
+			svc := &CreditCardCycleServiceImpl{
+				repository: repoMock,
+				cfg:        &bootstrap.Container{},
+			}
+
+			result, pageInfo, err := svc.GetCycles(context.Background(), tt.page, tt.limit)
+
+			if tt.wantErr {
+				assert.Error(t, err)
+				assert.Nil(t, result)
+				assert.Nil(t, pageInfo)
+				return
+			}
+			assert.NoError(t, err)
+			assert.NotNil(t, result)
+			assert.NotNil(t, pageInfo)
+		})
+	}
+}
+
+func TestSetCycle(t *testing.T) {
+	tests := []struct {
+		name      string
+		req       *viewmodel.CreditCardCycleViewModel
+		setupMock func(m *creditCardMocks.CreditCardCycleRepository)
+		wantErr   bool
+	}{
+		{
+			name:      "validation error",
+			req:       &viewmodel.CreditCardCycleViewModel{},
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {},
+			wantErr:   true,
+		},
+		{
+			name: "repository error",
+			req: &viewmodel.CreditCardCycleViewModel{
+				CcProductCode: "CARD",
+				CcCycle:       "01",
+			},
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("SetCreditCardCycle", mock.Anything, mock.Anything).
+					Return(errors.New("save error"))
+			},
+			wantErr: true,
+		},
+		{
+			name: "success",
+			req: &viewmodel.CreditCardCycleViewModel{
+				CcProductCode: "CARD",
+				CcCycle:       "01",
+			},
+			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
+				m.On("SetCreditCardCycle", mock.Anything, mock.Anything).Return(nil)
+			},
+			wantErr: false,
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			repoMock := creditCardMocks.NewCreditCardCycleRepository(t)
+			tt.setupMock(repoMock)
+
+			svc := &CreditCardCycleServiceImpl{
+				repository: repoMock,
+				cfg:        &bootstrap.Container{},
+			}
+
+			result, svcDto, err := svc.SetCycle(
+				context.Background(),
+				dto.HeaderRequest{},
+				tt.req,
+			)
+
+			assert.Nil(t, result)
+			assert.NotNil(t, svcDto)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestNewCreditCardCycleService(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  *bootstrap.Container
+	}{
+		{
+			name: "with config container",
+			cfg:  &bootstrap.Container{},
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			svc := NewCreditCardCycleService(nil, tt.cfg)
+
+			assert.NotNil(t, svc)
+		})
+	}
+}
