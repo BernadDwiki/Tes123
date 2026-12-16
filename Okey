@@ -156,32 +156,43 @@ func TestGetCycle(t *testing.T) {
 
 func TestGetCycles(t *testing.T) {
 	tests := []struct {
-		name      string
-		page      int
-		limit     int
-		setupMock func(m *creditCardMocks.CreditCardCycleRepository)
-		wantErr   bool
+		name           string
+		query          string
+		pageIndex      int
+		rowsPerPage    int
+		orderColumn    string
+		orderDirection string
+		setupMock      func(m *creditCardMocks.CreditCardCycleRepository)
+		wantErr        bool
 	}{
 		{
-			name:  "success",
-			page:  1,
-			limit: 10,
+			name:           "success",
+			query:          "CARD",
+			pageIndex:      1,
+			rowsPerPage:    10,
+			orderColumn:    "cc_product_code",
+			orderDirection: "asc",
 			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
 				data := []model.ProductCCCycle{
 					{CcProductCode: "CARD", CcCycle: "01"},
 				}
-				m.On("GetCreditCardCycleList", mock.Anything, 1, 10).
-					Return(&data, &dto.PageInfo{}, nil)
+				m.On("GetCreditCardCycleList",
+					mock.Anything, "CARD", 1, 10, "cc_product_code", "asc",
+				).Return(&data, &dto.PageInfo{}, nil)
 			},
 			wantErr: false,
 		},
 		{
-			name:  "repository error",
-			page:  1,
-			limit: 10,
+			name:           "repository error",
+			query:          "",
+			pageIndex:      1,
+			rowsPerPage:    10,
+			orderColumn:    "",
+			orderDirection: "",
 			setupMock: func(m *creditCardMocks.CreditCardCycleRepository) {
-				m.On("GetCreditCardCycleList", mock.Anything, 1, 10).
-					Return(nil, nil, errors.New("db error"))
+				m.On("GetCreditCardCycleList",
+					mock.Anything, "", 1, 10, "", "",
+				).Return(nil, nil, errors.New("db error"))
 			},
 			wantErr: true,
 		},
@@ -198,7 +209,14 @@ func TestGetCycles(t *testing.T) {
 				cfg:        &bootstrap.Container{},
 			}
 
-			result, pageInfo, err := svc.GetCycles(context.Background(), tt.page, tt.limit)
+			result, pageInfo, err := svc.GetCycles(
+				context.Background(),
+				tt.query,
+				tt.pageIndex,
+				tt.rowsPerPage,
+				tt.orderColumn,
+				tt.orderDirection,
+			)
 
 			if tt.wantErr {
 				assert.Error(t, err)
