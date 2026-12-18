@@ -1,0 +1,34 @@
+func (r *RedisClient) Set(c context.Context, keyType RValueTypeEnum, key string, value string, ttl time.Duration) error {
+	key = r.prefix + ":" + string(keyType) + ":" + key
+	log := logrus.WithContext(c).WithFields(logrus.Fields{
+		"key":      key,
+		"valueLen": len(value),
+		"ttl":      ttl,
+	})
+	log.Info("Set Redis")
+
+	setResult := r.db.Set(c, key, value, ttl)
+	if setResult.Err() != nil {
+		log.WithError(setResult.Err()).Error("Set Redis Error")
+	}
+	return setResult.Err()
+}
+
+func (r *RedisClient) Get(c context.Context, keyType RValueTypeEnum, key string) (string, error) {
+	key = r.prefix + ":" + string(keyType) + ":" + key
+	log := logrus.WithContext(c).WithFields(logrus.Fields{
+		"keyType": keyType,
+		"key":     key,
+	})
+	log.Info("Get Redis")
+
+	resultStr, err := r.db.Get(c, key).Result()
+	if err != nil {
+		if errors.Is(err, redis.Nil) {
+			log.Debug("Get Redis miss")
+		} else {
+			log.WithError(err).Error("Get Redis Error")
+		}
+	}
+	return resultStr, err
+}
