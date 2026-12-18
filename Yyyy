@@ -1,0 +1,28 @@
+safeName := filepath.Base(fileName)
+safeName = strings.Map(func(r rune) rune {
+    if r < 0x20 || r == 0x7f { // buang CR, LF, dan control char lain
+        return -1
+    }
+    return r
+}, safeName)
+if safeName == "" || safeName == "." || safeName == "/" {
+    safeName = "download"
+}
+
+// Fallback ASCII untuk filename= (tanpa kutip dan backslash)
+asciiName := strings.Map(func(r rune) rune {
+    if r > 0x7e || r == '"' || r == '\\' {
+        return '_'
+    }
+    return r
+}, safeName)
+
+// filename*= sesuai RFC 6266 / 5987 (percent-encoding UTF-8)
+encodedName := strings.ReplaceAll(url.QueryEscape(safeName), "+", "%20")
+
+context.Header("Content-Disposition",
+    fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, asciiName, encodedName))
+context.Header("Content-Type", contentType)
+context.Header("Cache-Control", "no-store, private")
+context.Header("Pragma", "no-cache")
+context.Header("X-Content-Type-Options", "nosniff")
