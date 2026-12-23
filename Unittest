@@ -1,0 +1,54 @@
+package restclient // samakan dengan baris "package" di api_client.go
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
+
+	// TODO: samakan path dengan import di api_client.go
+	"MODULE/src/config"
+	"MODULE/src/flow/model"
+)
+
+// fakeConfig hanya mengganti Logger().
+// TODO: ganti config.Config dengan tipe field cfg di struct APIClient
+type fakeConfig struct {
+	config.Config
+	logger *logrus.Logger
+}
+
+func (f fakeConfig) Logger() *logrus.Logger {
+	return f.logger
+}
+
+func TestTokenAPI_DoesNotLogPrivateKey(t *testing.T) {
+	logger, hook := test.NewNullLogger()
+	logger.SetLevel(logrus.DebugLevel)
+
+	client := &APIClient{cfg: fakeConfig{logger: logger}}
+
+	const secret = "SECRET-KEY-123"
+
+	_, err := client.TokenAPI(context.Background(), &model.TokenAPIRqViewModel{
+		Url:        "https://example.test/token",
+		ClientId:   "client-1",
+		PrivateKey: secret, // bukan PEM valid, jadi tidak ada HTTP call
+	}, false)
+
+	if err == nil {
+		t.Fatal("expected error for invalid private key")
+	}
+
+	for _, entry := range hook.AllEntries() {
+		line, err := entry.String()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(line, secret) {
+			t.Errorf("private key found in log, level %s", entry.Level)
+		}
+	}
+}
